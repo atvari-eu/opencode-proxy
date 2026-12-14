@@ -22,14 +22,21 @@ default unless `OPENCODE_PROXY_DEFAULT_DIR` overrides it.
 ## Routing
 
 - `POST /api/session` carries the workspace in the body as `location.directory`.
-  Other location-scoped calls use the `location[directory]` query parameter or
-  the `x-opencode-directory` header, with the backend cwd as fallback. Android
-  sends the query form; web, TUI, and CLI send the header.
+  Other location-scoped calls use the `location[directory]` or `directory` query
+  parameter or the `x-opencode-directory` header, with the backend cwd as
+  fallback. Android sends the query form; web, TUI, and CLI send the header.
+  OpenCode's worktree endpoints send `directory` as a query parameter.
 - After creation, session routes carry only the session ID. The proxy reads the
   directory from OpenCode's SQLite `session_v2` table on every request, so
   sessions created before startup or by another client are routed correctly,
   and an archived or deleted session stops being routed. No session map is
   persisted.
+- `session.move` is routed by its destination `directory`, not the session's
+  current one: the current backend's sandbox cannot see a parent workspace.
+  Every session stays inside its project directory; one in a worktree may only
+  move to the project's main directory. Destinations outside the project are
+  rejected even when they are allowed workspaces. OpenCode then updates the
+  session row and normal routing follows the move.
 - A location equal to the home directory is treated as unscoped and served by
   the default backend. Mobile clients use it for global endpoints such as
   `/api/form`.

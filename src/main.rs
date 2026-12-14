@@ -31,6 +31,8 @@ use tokio::sync::mpsc as async_mpsc;
 use tokio_stream::wrappers::ReceiverStream;
 use tokio_stream::StreamExt;
 
+mod session_move;
+
 type Body = BoxBody<Bytes, io::Error>;
 type HmacSha256 = Hmac<Sha256>;
 
@@ -1589,7 +1591,9 @@ fn route(
             .ok_or_else(|| format!("workspace is not allowed: {value}"))?;
     } else if let Some(rest) = clean_path.strip_prefix("/api/session/") {
         let session_id = percent_decode(rest.split('/').next().unwrap_or(""));
-        if let Some(value) = allowed_session_directory(config, &session_id)? {
+        if method == "POST" && rest.split('/').nth(1) == Some("move") {
+            directory = session_move::route_directory(config, &session_id, body)?;
+        } else if let Some(value) = allowed_session_directory(config, &session_id)? {
             directory = value;
         } else {
             directory = allowed_directory(config, &config.default_dir.to_string_lossy())
@@ -1604,7 +1608,8 @@ fn route(
             for pair in query.split('&') {
                 let value = pair
                     .strip_prefix("location%5Bdirectory%5D=")
-                    .or_else(|| pair.strip_prefix("location[directory]="));
+                    .or_else(|| pair.strip_prefix("location[directory]="))
+                    .or_else(|| pair.strip_prefix("directory="));
                 if let Some(value) = value {
                     let decoded = percent_decode(value);
                     directory = location_directory(config, &decoded)?;
