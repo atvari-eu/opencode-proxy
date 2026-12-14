@@ -1,5 +1,5 @@
-use super::{allowed_directory, home, read_connection, session_directory, Config};
-use rusqlite::{params, Connection};
+use crate::config::{home, Config};
+use crate::routing::{allowed_directory, read_connection, session_directory};
 use serde_json::Value;
 use std::fs;
 use std::path::{Component, Path, PathBuf};
@@ -94,10 +94,16 @@ fn destination(config: &Config, id: &str, value: &str) -> Result<PathBuf, String
     let canonical_root = fs::canonicalize(&root).unwrap_or_else(|_| root.clone());
     if in_worktree {
         if allowed != canonical_root {
-            return Err(format!("worktree session can only move to {}", canonical_root.display()));
+            return Err(format!(
+                "worktree session can only move to {}",
+                canonical_root.display()
+            ));
         }
     } else if !allowed.starts_with(&canonical_root) {
-        return Err(format!("session can only move within {}", canonical_root.display()));
+        return Err(format!(
+            "session can only move within {}",
+            canonical_root.display()
+        ));
     }
     Ok(allowed)
 }
@@ -117,8 +123,10 @@ pub fn route_directory(config: &Config, id: &str, body: &[u8]) -> Result<PathBuf
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{route, Backend, State};
+    use crate::backend::{Backend, State};
+    use crate::routing::route;
     use hyper::HeaderMap;
+    use rusqlite::{params, Connection};
     use serde_json::json;
     use std::collections::{HashMap, HashSet};
     use std::process::Command;
@@ -221,7 +229,10 @@ mod tests {
             other
         );
         let error = destination(&config, "ses_wt", other.to_str().unwrap()).unwrap_err();
-        assert!(error.contains("worktree session can only move to"), "{error}");
+        assert!(
+            error.contains("worktree session can only move to"),
+            "{error}"
+        );
         assert!(destination(&config, "ses_wt", "/tmp/opencode/does-not-exist").is_err());
     }
 
@@ -261,7 +272,10 @@ mod tests {
         let (project, worktree, other, database) = test_setup("bodies");
         let config = test_config(&project, &other, &database);
         for body in ["not json", "{}", r#"{"directory":7}"#] {
-            assert!(route_directory(&config, "ses_wt", body.as_bytes()).is_err(), "{body}");
+            assert!(
+                route_directory(&config, "ses_wt", body.as_bytes()).is_err(),
+                "{body}"
+            );
         }
         let _ = worktree;
     }
@@ -307,14 +321,17 @@ mod tests {
         let port = route(&state, "GET", &worktree_path, &[], &HeaderMap::new()).unwrap();
         assert_eq!(port, 49410);
         for body in ["not json", "{}", r#"{"directory":7}"#] {
-            assert!(route(
-                &state,
-                "POST",
-                "/api/session/ses_wt/move",
-                body.as_bytes(),
-                &HeaderMap::new(),
-            )
-            .is_err(), "{body}");
+            assert!(
+                route(
+                    &state,
+                    "POST",
+                    "/api/session/ses_wt/move",
+                    body.as_bytes(),
+                    &HeaderMap::new(),
+                )
+                .is_err(),
+                "{body}"
+            );
         }
         let mut backends = state.backends.lock().unwrap();
         for backend in backends.values_mut() {
